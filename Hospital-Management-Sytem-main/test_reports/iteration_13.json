@@ -1,0 +1,30 @@
+{
+  "summary": "Phase 11 (final polish) E2E tested — all backend functionality validated (16/16 pytest pass) including SLA dashboard role gating, webhook CRUD, signed delivery to httpbin.org, and live event emission (patient.created + prescription.created delivery_count increments confirmed). Frontend: ComplianceSLA page renders correctly with [data-testid='compliance-sla-page'], 7 SLA tiles, BarChart, lockouts list, interop section, sidebar entry. WebhookManager page renders. PWA manifest 200 with correct name + theme_color #0f766e. Phase 10 regression (login-all-roles, audit/verify, attestation.pdf) intact.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "WebhookManager — full create-via-UI flow", "issue": "Could not complete UI-driven create/test/delete of a webhook because the CRA dev-server runtime-error overlay (<iframe id='webpack-dev-server-client-overlay'>) intercepts pointer events during navigation/role-switch, identical to the pre-existing issue first reported in iteration_12. Code path has correct data-testid hooks (new-webhook-btn, hook-name, hook-url, create-hook-btn, webhook-secret-dialog, secret-acknowledged-btn). API-level the flow is fully verified (TestWebhooks::test_create_and_list_webhook + test_test_webhook_delivery + test_delete_webhook PASS).", "affected_selectors": ["new-webhook-btn", "create-hook-btn"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/backend/tests/test_phase11_features.py", "/app/test_reports/pytest/phase11_results.xml"],
+  "action_items": [
+    "(Pre-existing, non-blocking) Suppress CRA webpack-dev-server-client-overlay in preview builds (set FAST_REFRESH=true and add 'overlay: false' to devServer client config, or wrap auxiliary axios calls in try/catch + interceptor that swallows 401 during logout) — overlay continues to intercept clicks during role transitions in this preview env. Phase 11 itself is functionally complete."
+  ],
+  "critical_code_review_comments": [
+    "/app/backend/routers/webhooks.py: HMAC key uses secret_hash rather than the raw secret. Comment in code acknowledges this — partner must hash their secret to verify. Documentation should make this explicit to integrators (currently only shown in source comment).",
+    "/app/backend/routers/webhooks.py:_deliver_webhook timeout=8.0s is reasonable; consider exponential retry (current implementation increments failure_count once and gives up).",
+    "/app/backend/routers/patients.py emit_event call is inside try/except that swallows ALL exceptions silently — good for non-blocking but loses observability if the import itself fails. Consider logging at warning level.",
+    "AppLayout role gates verified correct: /sla→[compliance_officer,super_admin,hospital_admin], /webhooks→[super_admin,hospital_admin].",
+    "PWAInstallPrompt correctly mounted at App root and only surfaces on beforeinstallprompt — no JS errors."
+  ],
+  "updated_files": ["/app/backend/tests/test_phase11_features.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% on render + role-gate (compliance), webhook UI create-flow blocked by dev overlay (pre-existing env issue)"},
+  "test_credentials": "compliance/Compliance@123, superadmin/SuperAdmin@123, doctor/Doctor@123 — all valid",
+  "seed_data_creation": "Tests create transient TEST_-prefixed patients, prescriptions, and webhooks (TEST_phase11_hook, TEST_live_events). Webhooks auto-deleted in teardown_class. Patients/prescriptions remain (no DELETE in test) but use TEST_ prefix for easy identification.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Phase 11 backend is rock-solid: SLA endpoint returns full payload (audit/security/integrity/interop/top_actors_7d/top_actions_7d/recent_lockouts/mttd_human), role gates correct (403 for doctor/nurse on /compliance/sla and POST /webhooks). Webhook CRUD validates events whitelist, URL prefix, and forbids non-admin roles. _deliver_webhook signs body with HMAC-SHA256 over secret_hash, posts to URL, increments delivery_count (verified via httpbin.org test → HTTP 200). emit_event() background task fires for patient.created and prescription.created — confirmed by delivery_count delta after POST /api/patients and POST /api/patients/{pid}/prescriptions. Frontend ComplianceSLA renders with proper data-testid coverage; WebhookManager has data-testid coverage but UI create flow couldn't be exercised in headless test due to webpack-dev-server-client-overlay iframe (NOT a Phase 11 regression — see iteration_12). PWA manifest served at /manifest.json with name='Meridian — Hospital Management System' theme_color='#0f766e'. ai.diagnosis.acknowledged emission was not executed end-to-end via lab order (would require a full lab order + AI-diagnosis stub setup); however the emit_event call is wired in routers/labs.py:247-280 and the same emit_event mechanism is proven by the patient + prescription tests.",
+  "rca of the issue": "No bugs to RCA. The only observed friction (webpack overlay intercepting clicks during role-switch) is a CRA dev-server preview-environment issue carried over from iteration_12 and is unrelated to Phase 11 deliverables."
+}

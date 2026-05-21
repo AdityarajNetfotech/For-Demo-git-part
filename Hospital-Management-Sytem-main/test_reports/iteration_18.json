@@ -1,0 +1,39 @@
+{
+  "summary": "End-to-end testing of ABDM (Ayushman Bharat Digital Mission) P0+P1 features. All 10 backend pytest cases passed and all 13 frontend Playwright assertions passed across Super Admin + Hospital Admin flows.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/abdm/records/share", "issue": "Bug in expires_at calculation: both branches of the ternary in routers/abdm.py line 281-284 produce the same datetime.now() value. The expires_in_days field is effectively ignored — consent records always 'expire' now."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_abdm.py",
+    "/app/test_reports/pytest/iteration18_abdm.xml"
+  ],
+  "action_items": [
+    "Fix expires_at calculation in /app/backend/routers/abdm.py share_records — use timedelta(days=body.expires_in_days) added to now() instead of returning now() in both branches.",
+    "(Optional) Add data-testid to login form inputs (login-username, login-password, login-submit) for more robust testing — currently identified by positional input order."
+  ],
+  "critical_code_review_comments": [
+    "abdm.py share_records: consent expires_at logic is dead — both ternary branches resolve to datetime.now(); the expires_in_days param has no effect.",
+    "abdm.py update_hospital_abdm: uses exclude_none=True on body.model_dump(), so explicitly clearing fields (sending null) won't unset them in Mongo. Acceptable for current frontend usage which never sends nulls, but worth documenting.",
+    "models.py HospitalIn allows abdm_client_secret to be stored as plain text in MongoDB — consider encryption at rest for production credentials.",
+    "abdm.py: HFR_RE only validated on update path; the POST /hospitals create path (admin.py create_hospital) accepts any string into hfr_id with no regex check. Frontend validates but backend doesn't on create — defense-in-depth gap.",
+    "ABDMSettings.js: useEffect with hospitalId dep but eslint-disabled exhaustive-deps on the first effect — explicit, but watch for stale closures if user/role changes."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_abdm.py (new)"
+  ],
+  "success_rate": {"backend": "100% (10/10)", "frontend": "100% (13/13)"},
+  "test_credentials": "superadmin/SuperAdmin@123 and admin/Admin@123 from /app/memory/test_credentials.md — both work.",
+  "seed_data_creation": "Tests provision and then clean up TEST_ prefixed hospitals. A few TEST hospitals from prior iterations + this run may still linger; safe to leave.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "ABDM P0 (super admin create hospital with ABDM in /network dialog) and P1 (hospital admin /admin/abdm self-service) are working end-to-end. Backend test file at /app/backend/tests/test_abdm.py is reusable as regression. Sandbox ABHA generation is deterministic. Only outstanding bug is the consent expires_at calculation in abdm.py.",
+  "rca of the issue": "expires_at bug: ternary `(...) if expires_in_days <= 0 else (...)` has identical expressions on both sides — missing `+ timedelta(days=body.expires_in_days)` in the else branch. Reproduction: POST /api/abdm/records/share with expires_in_days=30 → response.expires_at == response.created_at (both 'now'). Fix: import timedelta and add `(datetime.now(timezone.utc) + timedelta(days=body.expires_in_days)).replace(microsecond=0).isoformat()` in the else branch."
+}

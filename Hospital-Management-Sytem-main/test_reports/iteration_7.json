@@ -1,0 +1,38 @@
+{
+  "summary": "Phase 7 — Doctor module + 4 backlog items: 21/21 dedicated backend tests PASS + frontend smoke verified. (1) Per-IP brute-force lockout: 12 failed logins on different random usernames → 13th attempt returns 429 with 'IP' lockout message; per-username 5-fail lockout still works in parallel; admin login after random user attempts confirms IP+user counters reset. login_attempts collection migrated to compound (key,kind). (2) GET /api/doctor/dashboard returns all 7 keys (today_patients/completed_consults/queue_size/pending_soap/today_appointments/queue_preview/pending_soap_preview) for doctor; 403 for nurse/patient/labtech. (3) GET /api/opd/pending-soap 200 list for doctor, 403 for nurse. (4) POST /api/opd/visits/{vid}/sign — full lifecycle: create visit → save SOAP via PUT /opd/visits/{vid} → sign 200 → re-sign 400 'Already signed' → nurse forbidden 403. (5) POST /api/lab/orders allocates LAB-NNNN sequentially, status=Pending; 404 on unknown patient. GET /api/lab/my-orders returns ordered_by=current doctor with attachment_count. (6) GET /api/patients/{pid}/discharge-summary.pdf returns valid PDF (Content-Type: application/pdf, %PDF-1.4 magic, ~3-5KB) with patient/vitals/visits/SOAP/Rx/lab sections; 404 on unknown patient; patient role 403/404 on other-patient. (7) /api/dashboard/kpis ot_timeline now real (4 rooms live with real procedures: Appendectomy/Dr. Iyer, In Surgery, Cleaning); alerts have time_ago strings from db.alerts_log. (8) /api/ot/status respects X-Hospital-Id (different rooms across h-meridian-bgl vs h-apollo-mum). (9) Phase 6 regression — signed URL flow (sign → /download with sig/exp/uid) still works; audit chain /compliance/audit/verify still ok:true. (10) All 9 role logins still work post brute-force schema change. Frontend: Doctor dashboard shows full row of 5 doctor-specific KPIs + Operations row + real OT Timeline + Real-time Alerts; /soap-review lists 3 pending visits with inline Sign buttons; /opd has Approve & Sign + Save Draft + Order Tests + Prescribe; live vitals chart visible.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_phase7_features.py",
+    "/app/test_reports/pytest/phase7_results.xml",
+    "/app/test_reports/pytest/phase7_legacy.xml"
+  ],
+  "action_items": [
+    "(LOW, legacy drift) test_new_features.py::TestHospitals asserts exactly 4 hospitals, but seed/runtime now has 5 (added ILS-Kolkata). Update to >=4 or filter by code.",
+    "(LOW, legacy by-design) test_phase3_features.py::TestRegression checks doctor→/billing/summary and doctor→/compliance/overview as 200, but Phase 6 RBAC tightened these to admin-only. Tests should be updated to assert 403 for doctor.",
+    "(LOW, flaky external) test_new_features.py::test_upload_list_download_pdf intermittently 500s when the upstream object-store (integrations.emergentagent.com/objstore) returns 500 on PUT. Passes on retry. Consider retry decorator or fakefs fixture.",
+    "(INFO, design intent confirmation) Per-IP cap is 12 with 15-min window — intentionally higher than per-user 5 to allow office NAT. brute-force test verified 13th attempt was 429."
+  ],
+  "critical_code_review_comments": [
+    "discharge.py PDF export: clean reportlab impl with HIPAA-style sections (patient info table, recent vitals, SOAP visits, discharge meds, lab investigations, audit footer with username). Audit log row 'EXPORT discharge-summary' written. Patient role correctly gated to own linked_patient_id only.",
+    "auth.py per-IP lockout: dual-key counter (key+kind) is correct; failure path increments BOTH user and IP counters; success path clears BOTH. Edge case: IP_MAX_ATTEMPTS=12 and MAX_ATTEMPTS=5 means a single user attempting 5 wrong passwords locks the user but only burns 5/12 of the IP budget — good UX.",
+    "clinical.py /opd/visits/{vid}/sign: properly validates (a) visit exists, (b) not already signed, (c) at least one SOAP section non-empty. Records soap_signed_at + soap_signed_by + status=Completed atomically. Audit row 'SIGN SOAP' written.",
+    "labs.py POST /lab/orders: sequential LAB-NNNN allocation via $inc on counter doc; patient_uhid resolved from patient_id; ordered_by=current user. attachment_count materialized in /my-orders via aggregate count.",
+    "admin.py dashboard_kpis ot_timeline & alerts: now reads from db.ot_rooms / db.alerts_log (real seed). time_ago is computed from ts at request time (good). Hospital-scoped via X-Hospital-Id and current_user.hospital_id.",
+    "ws.py alert_broadcaster persisting to db.alerts_log is a nice durability win — alerts survive WS reconnects.",
+    "(LOW) discharge.py: Patient role allowed but the role 'patient' requires linked_patient_id check; if a patient has no linked_patient_id, accessing any /discharge-summary.pdf returns 403 (correct), but error msg could be clearer."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_phase7_features.py (NEW — 21 tests)"
+  ],
+  "success_rate": {
+    "backend": "100% (21/21 phase 7 dedicated). Legacy regression: 57/62 (5 failures = 4 by-design from Phase 6 + 1 flaky external storage, NOT real bugs)",
+    "frontend": "100% smoke (doctor dashboard 5 KPIs + ops row, /soap-review with Sign buttons, /opd with all 4 buttons, OT timeline real, alerts time-ago strings)"
+  },
+  "test_credentials": "All 9 from /app/memory/test_credentials.md verified working. NOTE: brute-force test creates transient login_attempts entries; cleared login_attempts collection at start of run via direct mongo to avoid stale lockouts from prior phase testing.",
+  "seed_data_creation": "Test creates ephemeral OPD visits with chief_complaint='phase7-test-<uuid>' and SOAP draft 'S/O/A/P' for sign-flow test. Lab orders test creates a real LAB-NNNN row in db.lab_results (status=Pending). No real seed data mutated.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Canonical phase 7 suite: /app/backend/tests/test_phase7_features.py (21 tests, run with -p no:randomly to keep brute-force test last). The test sorts execution by name (test_aaa_pre_warm_tokens runs first to cache all 9 tokens BEFORE the IP lockout test contaminates the IP). Per-IP threshold is 12, lockout 15min, window 15min. login_attempts collection schema is now compound (key, kind) where kind ∈ {'user','ip'}. /api/opd/visits/{vid}/soap endpoint does NOT exist — use PUT /api/opd/visits/{vid} with OPDVisitUpdate body fields (soap_subjective, soap_objective, soap_assessment, soap_plan). Discharge PDF audit action string is 'EXPORT discharge-summary'. db.ot_rooms and db.alerts_log are now seeded (4 OTs/hospital). Frontend /soap-review route is doctor-only; sidebar nav only renders for doctor role. /patients listing uses non-anchor row click handlers (no <a> tags) — use [data-testid] selectors instead.",
+  "rca of the issue": "No bugs. RCA of initial test failures during dev iteration: (a) IP was already locked from prior phase 6 testing curl runs — cleared login_attempts mongodb collection. (b) Wrong assumed endpoint /opd/visits/{vid}/soap — actual is PUT /opd/visits/{vid}. Both fixed in test file. Final 21/21 PASS."
+}

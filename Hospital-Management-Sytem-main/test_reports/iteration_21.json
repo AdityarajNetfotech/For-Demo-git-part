@@ -1,0 +1,35 @@
+{
+  "summary": "Iteration 21 — External · ABDM records first-class Patient timeline. Backend: 9/9 new tests PASS (lifecycle: empty→pull→2x pull→revoke excludes; sort by issued_at DESC; RBAC: super_admin allowed cross-hospital, hospital_admin cross-hospital 403, pharmacist/insurance 403; 404 on unknown patient). Backend regression iteration_20: 13/13 PASS. Frontend e2e on patient UH2026171 (2 pulls, 14 records): tab visible with count badge=14, pane rendered with correct header '14 records pulled across 2 consents · 3 hospitals', source-chips render 3 hospitals (AIIMS/Apollo/Tata Memorial), filters work — All=14, Prescription=10, DiagnosticReport=4 (10+4=14 ✓), filtered cards contain only matching record_type.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration21_external_abdm.py",
+    "/app/test_reports/pytest/iteration21_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "Endpoint at /app/backend/routers/abdm.py:646–694 — clean, async, excludes _id, sorts by issued_at DESC, status REVOKED filter correctly applied via {$ne:'REVOKED'}. Good defensive 404 first, then 403 RBAC after, then role check. Could be condensed but current order is correct security posture (don't leak patient existence to wrong-hospital admin).",
+    "PatientDetail.js (around lines 27-60, 290-300, 408-470) — loadExternalRecords prefetches on mount AND is invoked after pullFromAbdm so the badge auto-increments. Good. TabsTrigger 'external' is gated on abdmCfg?.abdm_enabled — matches the requirement.",
+    "Filter implementation uses dynamic record_types from response (Array.from(new Set(records.map(r=>r.record_type)))) — so if a new record_type appears (e.g., 'ImmunizationRecommendation') the filter chip auto-renders. Good.",
+    "Records de-duped by ${consent_id}-${record_id} React key — necessary because the same record_id repeats across both pulls and React would warn otherwise.",
+    "Minor nit: header text uses singular/plural toggle (X record(s) · Y consent(s) · Z hospital(s)) — well-handled. Sources sorting is stable (alphabetical from backend).",
+    "Test coverage of cross-hospital RBAC is now real (not skipped) — admin (h-meridian-bgl) requesting a UH2026001-style patient in h-aurora-mum correctly returns 403."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration21_external_abdm.py (new — 9 tests)"
+  ],
+  "success_rate": {"backend": "100% (9/9 new + 13/13 iteration-20 regression)", "frontend": "100% (tab visible with count, pane with header/chips/filters/records, prescription filter excludes diagnostic-report records, all-filter restores full list)"},
+  "test_credentials": "All seeded creds from /app/memory/test_credentials.md work — used superadmin, admin, doctor, pharmacist, insurance.",
+  "seed_data_creation": "Created 1 TEST_ext patient with ABHA + 2 pulls + 1 revoke; safe to leave for future regression. Reused agent-pre-seeded patient UH2026171 (id 1437a100-9070-496b-9661-20290f647152) which already has 2 pulls = 14 records across 3 source hospitals.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All 7 backend assertions and all 5 frontend assertions from the request are satisfied. Reusable regression: /app/backend/tests/test_iteration21_external_abdm.py covers empty case, single-pull, double-pull doubling, revoke-excludes, sort DESC, cross-hospital admin 403, pharmacist/insurance 403, super_admin cross-hospital allowed, 404. For frontend re-test, patient id 1437a100-9070-496b-9661-20290f647152 in h-meridian-bgl is the fastest path — already has 14 pulled records and 2 consents persisted. Login flow: Doctor quick-role card → Sign in (session persists via cookie).",
+  "rca of the issue": "No bugs found. Feature implementation matches spec end-to-end."
+}

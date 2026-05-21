@@ -1,0 +1,45 @@
+{
+  "summary": "Phase 6 backend refactor + new features — 35/35 dedicated tests PASS. Verified: (1) Modular split — server.py slim (115 lines), all 8 routers (auth/patients/clinical/labs/pharmacy/billing/admin/portal) reachable, root /api/ returns operational. (2) All 9 seeded role logins work end-to-end (superadmin/admin/doctor/nurse/patient/receptionist/pharmacist/insurance/labtech). (3) Brute-force lockout: 5th failure on a fresh username returns 429 (lockout); 6th attempt remains 429; correct password resets failure counter — admin can wrong-3-times then login successfully. (4) Audit chain: GET /api/compliance/overview returns real audit_log array with hash field per row; GET /api/compliance/audit/verify returns {ok:true, total:N>0} for super_admin/hospital_admin and 403 for doctor/nurse/patient/pharmacist/labtech. (5) Signed URL flow: /lab/attachments/{id}/sign returns {att_id, sig, exp, uid}; /download with valid sig→200, tampered sig→401, expired exp→401, missing params→401, deprecated ?auth=<jwt>→401, Bearer header still →200. Patient role bogus-id → 404. (6) /me/lab-reports returns rows with NEW attachment_count int and NO attachments[] array (lighter payload). (7) /me/lab-reports/{order_id}/attachments returns 200 with list for owner; 403 for doctor (no linked_patient_id) and 403 for non-existent/foreign order_id. (8) /billing/summary revenue_bot_findings is real (>=1 finding for h-meridian-bgl, with valid msg strings). (9) RBAC enforced: dashboard/kpis 403 for patient, /patients (patient) returns ≤1 row, X-Hospital-Id switch works for super_admin, prescription POST 403 for pharmacist, claim POST 403 for doctor. (10) /me/lab-reports completes <3s. Prior-suite regression: 54/61 pass on phase3+5+new_features; 7 failures are EXPECTED behavior changes per review (lazy attachments, ?auth removed, RBAC tightened) — not regressions.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_refactor_phase6.py",
+    "/app/test_reports/pytest/phase6_results.xml",
+    "/app/test_reports/pytest/phase6_regression.xml"
+  ],
+  "action_items": [
+    "(LOW, prior tests) Update or retire 7 stale assertions in test_phase5_features.py / test_new_features.py / test_phase3_features.py that pre-date the refactor — specifically: (a) old embedded attachments[] expectation, (b) ?auth=<jwt> download path, (c) role-vs-endpoint pairings now properly RBAC-locked (doctor→billing/summary, doctor→/patients/{id}/claims, doctor→/compliance/overview), (d) hardcoded count==3 for seeded prescriptions is now drift-prone after multiple test runs. None of these reflect actual bugs.",
+    "(LOW, pre-existing) Phase4 appointment-conflict test still flaky (slot now+1d+1h occupied across runs). Consider randomized hour offset + teardown.",
+    "(INFO) Lockout counter is keyed strictly by username; consider adding a per-IP cap as well to prevent username-enumeration via 401 timing on fresh usernames."
+  ],
+  "critical_code_review_comments": [
+    "server.py refactor is clean: 1773→115 lines, 8 routers + 5 supporting modules. All 30+ endpoints reachable, no circular imports, on_event startup intact and creates all indexes including new compound (patient_uhid,status).",
+    "Brute-force counter triggers lockout AT the 5th failure (status[4]==429) — slightly more aggressive than the spec phrasing '5 failed → then 429 lockout'. Behaviour: attempts 1-4=401, attempt 5=429 (locked + audit AUTH_LOCKED), attempt 6+=429. Acceptable security posture; just confirm intent vs '5 fails then NEXT request locks'.",
+    "labs.py download endpoint accepts EITHER Bearer header OR (sig,exp,uid) triplet; correctly returns 401 if neither and 401 if only ?auth=<jwt> is provided. Good — old static-token path is fully closed.",
+    "portal.py /me/lab-reports/{order_id}/attachments cross-tenant guard is correct: requires patient.uhid match + status in {Verified,Dispatched}. Doctor role with no linked_patient_id correctly 403s.",
+    "billing.py revenue_bot_findings logic is real (rejected high-value → Coding Error, multi-claim patients → Unbundling, prescription-without-claim → Missing Test, low-amount → Outlier). Bot findings populate from live db.claims for h-meridian-bgl in our run.",
+    "core.write_audit produces sha256 hash chain seq|actor|action|target|ts|prev — verified by /compliance/audit/verify walking 1→N and recomputing. Returns ok:true for current chain. Note: write_audit failures (e.g., DB hiccup) silently break the chain — consider transactional writes or chain-self-heal.",
+    "URL_SIGNING_KEY is in backend/.env separate from JWT_SECRET (good). 5-minute TTL on signed URLs is reasonable.",
+    "(LOW) admin.py dashboard/kpis still returns hardcoded ot_timeline/alerts/active_doctors/active_nurses — still partially mocked numbers, but functional KPIs (total_patients, admitted) are real. Not in this phase scope."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_refactor_phase6.py (NEW — 35 tests)"
+  ],
+  "success_rate": {
+    "backend": "100% (35/35 phase 6 dedicated tests); 88.5% on combined regression (54/61) with 7 expected-by-design failures from old test assertions, NOT real bugs",
+    "frontend": "skipped per review_request (testing_type: backend only)"
+  },
+  "test_credentials": "All 9 from /app/memory/test_credentials.md verified working (no rotation needed).",
+  "seed_data_creation": "Brute-force test creates a transient login_attempts row keyed by random 'bf_test_<uuid8>' username (locked for 15 min, isolated from real users). No real data mutated. Audit log naturally grew during the run (login + sign + download events) — expected.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Canonical Phase-6 regression suite: /app/backend/tests/test_refactor_phase6.py (35 tests). Old test files (test_phase3/4/5/new_features) contain 7 outdated assertions that should be removed or updated to new contracts: attachment_count instead of attachments[], ?auth=<jwt> is dead, doctor role no longer allowed on /billing/summary or /compliance/overview or to POST /claims. The hash-chained audit log grows monotonically — verify endpoint walks all rows, so as audit_log grows the verify call gets slower; consider adding a checkpoint mechanism. URL_SIGNING_KEY is set in backend/.env. Patient seed user 'patient' is linked to UH2026020 at h-meridian-bgl with at least 1 dispatched lab report (LAB-8004) and >0 attachments — used by signed-URL tests.",
+  "rca of the issue": "No bugs found in Phase 6. RCA of 7 'failures' on legacy test files: these tests pre-date the refactor and assert against the previous API contract (embedded attachments[], ?auth=<jwt> query auth, looser RBAC on billing/compliance/claims). Mitigation: update the legacy tests to the new contract OR delete them (they are superseded by test_refactor_phase6.py)."
+}

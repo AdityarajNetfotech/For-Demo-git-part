@@ -1,0 +1,126 @@
+{
+  "theme": "Light",
+  "archetype": "1_Organic_Earthy_Medical_Adaptation",
+  "emotions": ["Trust", "Clarity", "Clinical Precision", "Warmth"],
+  "design_philosophy": "Based on 2026 SaaS medical dashboard patterns, this design reduces cognitive load via predictive & proactive insights. NO GLASSMORPHISM (medical data requires solid surfaces to prevent optical refraction). Generous internal padding (p-6) within widgets, tight grid gaps (gap-4 or gap-6) for density without clutter.",
+  "colors": {
+    "background_base": "bg-slate-50",
+    "background_surface": "bg-white",
+    "primary": "bg-teal-700 text-white",
+    "primary_hover": "bg-teal-800 text-white",
+    "secondary": "bg-slate-100 text-slate-900",
+    "accent_teal": "text-teal-600",
+    "accent_blue": "text-sky-600",
+    "urgency_high": "bg-rose-600 text-white",
+    "urgency_medium": "bg-amber-100 text-amber-900 border border-amber-200",
+    "urgency_low": "bg-emerald-100 text-emerald-800 border border-emerald-200",
+    "status_available": "bg-emerald-100 text-emerald-800",
+    "status_occupied": "bg-sky-100 text-sky-800",
+    "status_reserved": "bg-amber-100 text-amber-800",
+    "status_maintenance": "bg-slate-200 text-slate-700",
+    "text_main": "text-slate-900",
+    "text_muted": "text-slate-500",
+    "border": "border-slate-200"
+  },
+  "typography": {
+    "fonts_to_import": "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Outfit:wght@400;500;600;700&display=swap",
+    "headings": "font-outfit tracking-tight",
+    "body": "font-ibm-plex-sans leading-relaxed",
+    "data_tables": "tabular-nums tracking-tight",
+    "hierarchy": {
+      "h1": "text-3xl md:text-4xl font-semibold text-slate-900 tracking-tight",
+      "h2": "text-2xl md:text-3xl font-medium text-slate-800",
+      "h3": "text-xl font-medium text-slate-800",
+      "h4": "text-lg font-medium text-slate-800",
+      "body": "text-base text-slate-600",
+      "small": "text-sm text-slate-500",
+      "overline": "text-xs font-semibold uppercase tracking-widest text-slate-500"
+    }
+  },
+  "spacing_and_layout": {
+    "grid_mode": "Control Room Grid (Dense but clear)",
+    "container": "max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8",
+    "grid_dashboard": "grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6",
+    "widget_padding": "p-5 md:p-6",
+    "borderRadius_surface": "rounded-xl",
+    "borderRadius_element": "rounded-lg"
+  },
+  "surfaces_and_borders": {
+    "cards": "bg-white border border-slate-200 rounded-xl shadow-sm hover:shadow-md transition-shadow duration-200",
+    "ai_cards": "bg-slate-900 border border-teal-500/30 text-white rounded-xl shadow-lg relative overflow-hidden",
+    "tables": "border-collapse, border-b border-slate-200, hover:bg-slate-50/50 transition-colors"
+  },
+  "animations": {
+    "hover": "transition-all duration-200 ease-in-out",
+    "interactive": "hover:-translate-y-0.5 active:translate-y-0",
+    "lists": "Staggered fade-in for table rows"
+  },
+  "icons_library": "lucide-react",
+  "components": {
+    "buttons": "Shadcn UI Button. Rounded-lg. Primary CTA is teal-700. Secondary is outline.",
+    "inputs": "Shadcn UI Input/Select. Solid borders, focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500.",
+    "badges": "Shadcn Badge. Soft backgrounds with dark text, EXCEPT critical alerts which are solid red.",
+    "charts": "Recharts. Use simple area charts (sparklines) and bar charts. Avoid overly complex grids."
+  },
+  "pages_and_modules": {
+    "login": {
+      "layout": "Centered floating card over a subtle, blurred hospital exterior background image. 9 distinct role badges/chips for one-click login simulation.",
+      "background_overlay": "bg-slate-900/60 backdrop-blur-sm"
+    },
+    "sidebar_navigation": {
+      "style": "Vertical fixed sidebar. bg-slate-900 text-slate-400. Active item: bg-teal-500/10 text-teal-400 border-r-2 border-teal-500."
+    },
+    "dashboard": {
+      "layout": "Top row (col-span-1 each): 4 KPI Cards (Patients, Occupancy, Revenue, Alerts). Middle row: Department Load (col-span-2 or 3) + Daily Admissions Sparkline. Bottom row: OT Timeline + Alerts List."
+    },
+    "patient_registry": {
+      "layout": "Full width data table. Top bar with Search Input and Dropdown Filters (Department, Status, Insurance)."
+    },
+    "opd_workbench": {
+      "layout": "Split layout. Left Sidebar (30%): Patient Queue list. Right Main (70%): Vitals chart at top, AI SOAP Notes editor below with prominent 'Generate AI Note' button."
+    },
+    "ipd_wards": {
+      "layout": "Grid layout (gap-4). Repeating square elements representing beds. Color coded strictly by status (Emerald/Sky/Amber/Slate). Kanban column for discharge pipeline."
+    },
+    "operation_theater": {
+      "layout": "Kanban or Grid of Live OT Status Cards. Each card has a checklist for WHO Safety."
+    },
+    "lab_radiology": {
+      "layout": "Table with highly visible AI Triage Flags (Urgency badges: Brain Hemorrhage -> High, Consolidation -> Medium)."
+    },
+    "pharmacy": {
+      "layout": "Dashboard-style top KPIs. AI Procurement Alert banner (Amber) below KPIs. FIFO/FEFO table at bottom."
+    },
+    "billing_finance": {
+      "layout": "Revenue summary chart (Recharts Area). Insurance claims table. Revenue Integrity AI Bot panel highlighting missed charges."
+    },
+    "ai_agent_center": {
+      "layout": "Grid of 4 large cards for Scribe, Triage, Revenue, Vision. Use the 'Retro-Futurism/Terminal' or dark 'Tracing Beam' surface rule (bg-slate-900, glowing teal borders) to differentiate AI agents from standard hospital tools."
+    },
+    "compliance": {
+      "layout": "Checklist panels for HIPAA/GDPR/DPDP. Vertical timeline below for Immutable Audit Log."
+    }
+  },
+  "media": {
+    "login_background": {
+      "url": "https://images.unsplash.com/photo-1769147555720-71fc71bfc216?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2ODh8MHwxfHNlYXJjaHwxfHxtb2Rlcm4lMjBob3NwaXRhbCUyMGV4dGVyaW9yfGVufDB8fHx8MTc3ODM0MDk5OXww&ixlib=rb-4.1.0&q=85",
+      "description": "Modern hospital building exterior for login background"
+    },
+    "avatars": [
+      "https://images.unsplash.com/photo-1612531385446-f7e6d131e1d0?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2OTV8MHwxfHNlYXJjaHwzfHxkb2N0b3IlMjBwb3J0cmFpdCUyMGRpdmVyc2V8ZW58MHx8fHwxNzc4MzQwOTk5fDA&ixlib=rb-4.1.0&q=85",
+      "https://images.unsplash.com/photo-1666887360445-e3b7bba7917c?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2OTV8MHwxfHNlYXJjaHwxfHxkb2N0b3IlMjBwb3J0cmFpdCUyMGRpdmVyc2V8ZW58MHx8fHwxNzc4MzQwOTk5fDA&ixlib=rb-4.1.0&q=85",
+      "https://images.unsplash.com/photo-1666887360742-974c8fce8e6b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2OTV8MHwxfHNlYXJjaHw0fHxkb2N0b3IlMjBwb3J0cmFpdCUyMGRpdmVyc2V8ZW58MHx8fHwxNzc4MzQwOTk5fDA&ixlib=rb-4.1.0&q=85"
+    ]
+  },
+  "instructions_to_main_agent": [
+    "CRITICAL: All interactive and key informational elements MUST include a 'data-testid' attribute (e.g., data-testid='login-doctor-role').",
+    "Use .js files for all components.",
+    "Include 'lucide-react' for all iconography.",
+    "Include 'recharts' for the dashboard and billing charts.",
+    "Do NOT use Space Grotesk font. Use 'Outfit' for headings and 'IBM Plex Sans' for body and tabular data.",
+    "Implement the 'Solid Surface' rule for all clinical data: do not use glassmorphism or muddy transparent backgrounds on cards.",
+    "Ensure 'AI Agent Center' cards have a distinct dark-mode/glowing style to set them apart visually from standard ops tools.",
+    "Strictly follow the color mappings for 'status' (Emerald/Sky/Amber/Slate) for the IPD Wards bed grid.",
+    "Do not use placeholder image URLs. Use the provided Unsplash media URLs."
+  ]
+}

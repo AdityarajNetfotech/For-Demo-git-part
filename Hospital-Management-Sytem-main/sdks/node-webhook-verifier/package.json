@@ -1,0 +1,39 @@
+{
+  "name": "@meridian/webhook-verifier",
+  "version": "1.0.0",
+  "description": "HMAC verification SDK for Meridian HMS outbound FHIR webhooks",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "keywords": [
+    "meridian",
+    "hms",
+    "webhook",
+    "hmac",
+    "fhir",
+    "healthcare",
+    "verification"
+  ],
+  "author": "Meridian HMS <developers@meridian.health>",
+  "license": "MIT",
+  "engines": {
+    "node": ">=16"
+  },
+  "files": [
+    "src/",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/meridian-hms/webhook-verifier-node"
+  },
+  "peerDependencies": {
+    "express": ">=4"
+  },
+  "peerDependenciesMeta": {
+    "express": { "optional": true }
+  }
+}

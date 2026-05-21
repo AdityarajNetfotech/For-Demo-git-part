@@ -1,0 +1,32 @@
+{
+  "summary": "Iteration_15 production-hardening verified end-to-end. Backend 8/8 pytest pass (test_webhook_onboard.py): webhook CRUD + invalid event 422, no secret_hash leak, signed test delivery 2xx via httpbin.org, RBAC doctor 403, DELETE removes hook, SLA payload complete, live patient.created emit increments delivery_count. Frontend 5/5 fixes verified as superadmin/doctor/patient: (1) WebhookOnboard 'Cancel & Remove' button on Step 2 returns wizard to Step 1 AND deletes webhook server-side (confirmed by GET /api/webhooks); (2) PatientPortal redirects doctor to /dashboard within 2s with toast 'Patient portal is only available to patient accounts'; patient on /portal sees 'Welcome back · Sophia Khan'; (3) Dashboard alerts: 0 duplicate-key React warnings across 12s idle + 2 full reloads (WS reconnect simulation); (4) API & Header Reference card visible on all 3 wizard steps and contains X-FHIR-Signature, X-FHIR-Event, POST /api/webhooks, DELETE /api/webhooks/{wid}, plus Content-Type and User-Agent header docs; (5) i18n auto-detect from navigator.language='es-ES' worked — sidebar rendered in Spanish (Panel, Hospitalización, Quirófano, Facturación, Farmacia, Citas, Consulta Externa, Registro de Pacientes, Gestión de Personal) and the header lang-switcher shows 'Español' as selected without any user click. The previously reported duplicate-React-keys warnings ('a-welcome', 'CL-9890', etc.) from iteration_14 are GONE. All TEST_-prefixed webhooks were cleaned up via DELETE in teardown.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "/login (public)", "issues": ["Login page marketing copy is hardcoded English ('Meridian HMS', 'Modern Hospital Operating System', 'Sign in', 'Username', 'Password', 'Quick access') and does NOT consume the existing i18n keys (login.title, login.subtitle, login.signin, login.username, login.password, login.quick_access). So even when navigator.language=es-ES auto-detects 'es' and the rest of the app renders Spanish, the public /login screen stays English. Wire login.title/signin/username/password/quick_access into Login.js to honor the auto-detected locale on first visit."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_webhook_onboard.py",
+    "/app/test_reports/pytest/iteration15_results.xml"
+  ],
+  "action_items": [
+    "(Minor) Wire i18n keys into Login.js so the public login page also renders auto-detected locale (Spanish/Hindi). Translation keys already exist in i18n.js (login.title='Sistema de Gestión Hospitalaria', login.signin='Iniciar sesión', login.username='Usuario', login.password='Contraseña')."
+  ],
+  "critical_code_review_comments": [
+    "WebhookOnboard.js cancelRegistration() correctly calls DELETE then resets state; window.confirm() guard is good UX. The beforeunload cleanup uses fetch with keepalive — note this fires only when user closes tab/navigates away (not React-internal route change). Consider also clearing on unmount via useEffect cleanup if user navigates within SPA without finishing — currently the hook would persist until session ends.",
+    "PatientPortal.js role-guard runs in useEffect; the second useEffect (data fetch) correctly short-circuits with `if (!user || user.role !== 'patient') return;`. Guard logic is solid.",
+    "Dashboard alert dedup by id (setLiveAlerts) — verified 0 duplicate-key warnings after WS reconnects. Implementation looks correct.",
+    "i18n.js detectLanguage() priority is correct: localStorage → navigator.language prefix match → 'en' fallback. Consider adding a one-time toast 'Language auto-detected as Español · change in header' on first detected non-en visit so users notice the auto-switch."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "100% (5/5 fixes verified)"},
+  "test_credentials": "superadmin/SuperAdmin@123, doctor/Doctor@123, patient/Patient@123 — all working",
+  "seed_data_creation": "Created 2 transient TEST_-prefixed webhooks (TEST_cancel_wh_<ts>, TEST_ref_card_<ts>); both deleted in teardown. No residual test data.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "All five iteration_15 hardening fixes verified end-to-end. Only remaining note: /login marketing copy is hardcoded English — login.* i18n keys exist but are not wired into Login.js. This is a pre-existing gap, not a regression from this iteration. Backend regression suite at /app/backend/tests/test_webhook_onboard.py runs in ~7s and remains green. Use Playwright `add_init_script` to override navigator.language for locale tests; clear localStorage('hms_lang') before each locale test or detectLanguage() will return the saved value. Dashboard de-dup is robust against multi-reload WS reconnect storms. PatientPortal hard role-guard now bounces non-patient roles within ~1s.",
+  "rca of the issue": "No bugs in scope of this iteration. The only flagged item — /login page not localizing — is a pre-existing wiring gap (Login.js renders hardcoded English literals instead of t('login.title')). Fix: replace hardcoded strings in /app/frontend/src/pages/Login.js with useTranslation() + t('login.*') keys (all keys already exist in i18n.js for en/es/hi)."
+}

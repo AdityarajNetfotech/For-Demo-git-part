@@ -1,0 +1,28 @@
+{
+  "summary": "Phase 10 final retest — all redirect/landing fixes verified. Compliance officer now correctly lands on /attestation across all paths (direct login, deep-link to '/', refresh). Single source of truth roleLanding() is used by Login.submit, App.PublicOnly, and App.HomeRedirect. Sidebar correctly hides Dashboard for compliance_officer. PDF attestation generation, chain-status badge, fingerprint display, and i18n (Spanish) all work. Doctor and patient regressions pass.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "Patient session cleanup / logout transition", "issue": "When logging out from patient (or some patient-side polling), an unhandled axios 401 rejection bubbles up and triggers React/webpack's red dev overlay (iframe#webpack-dev-server-client-overlay) which intercepts pointer events on the login page until dismissed. Likely a background fetch (e.g., HospitalContext or similar) without try/catch when patient session is being torn down. Not a regression of the redirect fix, but should be addressed: wrap auxiliary fetches in try/catch and silently swallow 401 on logout.", "affected_selectors": ["login-submit-btn (post-patient-logout only)"]}
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [
+    "(Optional, not blocking) Add try/catch around HospitalContext / background fetches to suppress 401 errors during/after logout so the webpack runtime-error overlay does not appear. Consider also disabling the runtime-error overlay in production-preview builds (CRA: GENERATE_SOURCEMAP=false / disable react-error-overlay) — currently the overlay is visible in this preview environment which can confuse end users."
+  ],
+  "critical_code_review_comments": [
+    "/app/frontend/src/auth/landing.js is clean, single-responsibility, and now used in all 3 auth-decision points — good refactor.",
+    "AppLayout.js Dashboard nav role list correctly excludes compliance_officer and patient.",
+    "Unhandled axios rejections surface as red overlay in this preview build; consider a global axios response interceptor to handle 401 silently for non-auth endpoints."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "skipped (per request)", "frontend": "100% on requested test cases"},
+  "test_credentials": "compliance/Compliance@123, patient/Patient@123, doctor/Doctor@123 — all valid",
+  "seed_data_creation": "none",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Phase 10 redirect bug confirmed FIXED. Verified: (a) compliance login → /attestation, (b) deep-link / → /attestation when authenticated as compliance, (c) sidebar has 'Chain Attestation' but NOT 'Dashboard' for compliance_officer, (d) generate-attestation-btn produces attestation-meta with VERIFIED badge + SHA-256 fingerprint (sample: a96d1542...), (e) lang-switcher es renders 'Cumplimiento' / 'Atestación de Cadena', (f) patient → /portal regression intact, (g) doctor → /dashboard regression intact. Only minor non-blocking observation: unhandled 401 axios rejection triggers webpack runtime-error overlay during patient logout transition — does NOT affect the fix being validated.",
+  "rca of the issue": "Original bug RCA (already fixed): App.HomeRedirect hard-coded patient→/portal else /dashboard, ignoring compliance_officer. Fix introduced /app/frontend/src/auth/landing.js exporting roleLanding(user) which centralises a ROLE_LANDING map; PublicOnly + HomeRedirect + Login.submit all call roleLanding(). Verified end-to-end."
+}

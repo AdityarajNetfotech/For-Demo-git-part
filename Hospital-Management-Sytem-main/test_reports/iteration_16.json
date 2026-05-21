@@ -1,0 +1,44 @@
+{
+  "summary": "Sprint 14 (Multi-tenant OIDC SSO + Partner SDKs) tested end-to-end. Backend pytest 18/18 PASS in /app/backend/tests/test_sso.py: SSO config CRUD (POST/GET/DELETE) with client_secret redaction in list, RBAC (doctor 403 on POST/DELETE, hospital_admin 403 on cross-hospital config), check-availability for configured/unconfigured/malformed emails, OIDC /login 302 redirect to Google authorize endpoint with state+nonce+code_challenge_method=S256+response_type=code params, OIDC /login 404 for unknown hospital, exchange-code rejects unknown/empty codes (400), valid code returns access_token+token_type='bearer' and is single-use (second exchange returns 400). Regression smoke: superadmin login + all 9 role logins + /api/compliance/sla + /api/webhooks list all green. SDK package tests independently verified: Python 9/9 pass (pytest), Node 8/8 pass (node --test). Frontend Playwright verified: SSO banner appears within debounce window for dr.alice@meridian-hospital.com, hides for unconfigured domain, sso-signin-btn renders correctly. /sso/callback?code=invalid renders sso-callback-error card. WebhookOnboard /api-reference card contains BOTH 'npm install @meridian/webhook-verifier' and 'pip install meridian-webhook-verifier' code blocks. ⚠️ ONE CRITICAL FRONTEND INTEGRATION BUG FOUND: clicking the SSO sign-in button navigates to /api/api/sso/oidc/{hospital_id}/login (double /api/api/) → 404. Login.js line 55 builds the URL as `${API}/api/sso/...` but API in /app/frontend/src/lib/api.js is already `${BACKEND_URL}/api`. This means the SSO sign-in button is non-functional in production. All TEST_ data cleaned up.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {
+        "flow": "SSO sign-in button click on /login",
+        "issue": "Navigates to /api/api/sso/oidc/{hospital_id}/login (DOUBLE /api/api/) → backend returns 404. Login.js line 55: `window.location.href = `${API}/api/sso/oidc/${sso.hospital_id}/login`;` but API constant in /app/frontend/src/lib/api.js is already `${BACKEND_URL}/api`. Fix: change to `${API}/sso/oidc/${sso.hospital_id}/login` OR use `${process.env.REACT_APP_BACKEND_URL}/api/sso/oidc/...`.",
+        "affected_selectors": ["[data-testid='sso-signin-btn']"]
+      }
+    ],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_sso.py",
+    "/app/test_reports/pytest/iteration16_results.xml"
+  ],
+  "action_items": [
+    "CRITICAL: Fix /app/frontend/src/pages/Login.js line 55 — the SSO sign-in button URL has a double /api/api/. Change `${API}/api/sso/oidc/${sso.hospital_id}/login` to `${API}/sso/oidc/${sso.hospital_id}/login` (since `API` constant already includes /api). Without this fix, end users clicking the SSO button hit a 404 and cannot complete OIDC sign-in."
+  ],
+  "critical_code_review_comments": [
+    "BUG: Login.js line 55 double-prefixes /api leading to a broken SSO redirect URL. This bypassed prior smoke testing because the bug only manifests on actual click navigation, not on the banner-render path that was previously verified.",
+    "sso.py oidc_login uses FRONTEND_BASE for redirect_uri = `${FRONTEND_BASE}/api/sso/oidc/{hospital_id}/callback` — looks correct since FRONTEND_BASE_URL is set to https://hospital-hub-153.preview.emergentagent.com (no /api suffix). Good.",
+    "sso.py uses MongoDB TTL indexes on sso_state.expires_at and sso_codes.expires_at — appropriate, but note TTL deletes are best-effort (~60s sweep); the explicit expires_at filter on find_one_and_delete handles the gap correctly via single-use semantics.",
+    "exchange-code endpoint uses `body: dict` instead of a Pydantic model — minor; acceptable here since the endpoint is internal-frontend-only and validates manually, but a Pydantic SSOExchangeIn would be cleaner.",
+    "list_sso_configs filters with `{_id:0, client_secret:0}` projection — secret correctly never leaves the DB. Good practice.",
+    "OIDC callback validates id_token with authlib + JWKS, checks nonce + audience + email domain allowlist + JIT user provision — solid. Per agent-to-agent note we did NOT exercise the full callback round-trip with Google (would require real client_secret).",
+    "Python SDK at /app/sdks/python-webhook-verifier exposes verify_signature, compute_signature, verify_signature_async — all 9 tests pass. Node SDK at /app/sdks/node-webhook-verifier exposes verifySignature/computeSignature with .d.ts types — all 8 tests pass. README and LICENSE present in both."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_sso.py (NEW — 18 pytest cases for SSO CRUD, availability, OIDC redirect, exchange-code single-use, RBAC, regression)"
+  ],
+  "success_rate": {
+    "backend": "100% (18/18 pytest + 9/9 python SDK + 8/8 node SDK)",
+    "frontend": "85% — banner discover/hide + callback error + WebhookOnboard SDK refs all green; SSO button click broken by double /api prefix"
+  },
+  "test_credentials": "superadmin/SuperAdmin@123 + all role accounts from /app/memory/test_credentials.md verified working",
+  "seed_data_creation": "Created hospital_id=h-meridian-bgl SSO config (issuer=accounts.google.com, client_id=test, allowed_email_domains=[meridian-hospital.com], role_mapping={hms-doctors:doctor}). Created 1 TEST_ prefixed sso_codes row for single-use exchange test. ALL CLEANED UP via DELETE /api/sso/configs/h-meridian-bgl + module-scoped MongoDB teardown — verified 0 residual sso_configs and 0 TEST_ codes left.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "After main agent fixes Login.js URL double-prefix bug (one-line change: remove the leading /api in the template literal), retest by: (1) login as superadmin, POST /api/sso/configs with hospital_id=h-meridian-bgl, discovery_url=https://accounts.google.com/.well-known/openid-configuration, client_id=test, allowed_email_domains=[meridian-hospital.com]; (2) navigate to /login, type dr.alice@meridian-hospital.com, click [data-testid='sso-signin-btn'], confirm browser navigates first to {BACKEND_URL}/api/sso/oidc/h-meridian-bgl/login then 302s to accounts.google.com; (3) DELETE the SSO config to clean up. Backend test suite at /app/backend/tests/test_sso.py runs in ~7s and is idempotent (cleans its own config + TEST_ codes via module fixture).",
+  "rca of the issue": "Root cause of broken SSO button: /app/frontend/src/lib/api.js exports `API = ${BACKEND_URL}/api`, but Login.js line 55 then concatenates ANOTHER /api: `${API}/api/sso/...` → `${BACKEND_URL}/api/api/sso/...`. The bug was missed in iteration 14/15 smoke because the prior agent only validated the banner appearance (which uses `api.post('/sso/check-availability', …)` via the axios baseURL — that path is correct because axios joins relative path to baseURL). Only the manual `window.location.href` redirect duplicates the prefix. Reproduction: open /login, type dr.alice@meridian-hospital.com, wait for banner, click 'Sign in with your hospital SSO' → browser hits /api/api/sso/oidc/h-meridian-bgl/login → 404 (FastAPI does not have that route). Mitigation: change line 55 in /app/frontend/src/pages/Login.js from `${API}/api/sso/oidc/${sso.hospital_id}/login` to `${API}/sso/oidc/${sso.hospital_id}/login`. No backend change needed."
+}

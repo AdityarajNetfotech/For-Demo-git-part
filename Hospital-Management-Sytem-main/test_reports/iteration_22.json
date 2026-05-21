@@ -1,0 +1,38 @@
+{
+  "summary": "Iteration 22 — AI Medication Reconciliation (GPT-5.2 via Emergent LLM key). Backend: 12/12 PASS in /app/backend/tests/test_iteration22_medrecon.py covering schema+persistence (id MR-... , model gpt-5.2, current/external counts, patient_uhid, generated_at), history endpoint (sorted desc, 20 cap, schema), audit log row (action MEDICATION_RECONCILIATION on UH2026171), RBAC (pharmacist/insurance/nurse/labtech all 403; doctor/admin 200), 404 on unknown patient, noop path (current=0+external=0 returns model='noop' with deterministic summary), and REVOKED-consent exclusion (external_count strictly drops after revoking an inbound consent). Frontend e2e on patient UH2026171: medrecon-open-btn correctly conditional on externalRecords.total>0 (absent at 0, rendered as orange 'Reconcile Meds' once Pull from ABDM added records), clicking opens medrecon-dialog with prompt+run-btn, run-btn triggers POST /api/patients/{pid}/medication-reconciliation, result renders within 60s with model='gpt-5.2' badge, 2 current/5 external Rx count badges, MR-* id badge, summary card with non-empty narrative, medrecon-stopped (5 items with source hospitals + REC ids) and medrecon-recommendations sections, toast 'Reconciliation complete · gpt-5.2'. Re-run button keeps dialog open and re-renders result.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "MedReconciliationDialog header", "issues": ["Console warning: 'Missing Description or aria-describedby for DialogContent' — DialogDescription IS rendered, so warning is likely from a sibling Dialog (Pull from ABDM). Cosmetic only."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration22_medrecon.py",
+    "/app/test_reports/pytest/iteration22_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "/app/backend/routers/medrecon.py docstring says 'Powered by Claude Sonnet 4.5' (lines 5-6) but actual model used at line 163 is .with_model('openai','gpt-5.2'). The docstring is stale and contradicts the spec ('Claude not allowed for this Emergent LLM key'). Update the module docstring + the system_message could also reference gpt-5.2 for clarity. Cosmetic, not blocking.",
+    "medrecon.py — fallback path correctly returns model='fallback'; noop path correctly skips LLM call and returns model='noop' with deterministic summary, NEVER persists to db.medication_reconciliations or writes audit (verified by code path — noop returns before insert_one at line 206). This is the spec-intended behavior; no action needed but worth noting noop calls are not in history.",
+    "_rule_based_fallback uses first-token normalization which conflates e.g. 'Atorvastatin' and 'Atorvastatin 20mg'; acceptable as fallback but flag for future iteration if more precise diff is desired.",
+    "PatientDetail.js — medrecon-open-btn correctly placed inside the externalRecords?.total > 0 conditional (line 427). Conditional rendering verified end-to-end via e2e (button absent at 0 records, present after Pull from ABDM).",
+    "MedReconciliationDialog.js — well-structured: each section (duplicates/interactions/stopped/recommendations) is conditionally rendered only when its list is non-empty; verified by screenshot showing only stopped+recommendations sections (no duplicates/interactions because external records are sandbox summaries without drug fields, exactly as the agent-to-agent note predicted).",
+    "Audit log records action='MEDICATION_RECONCILIATION' but compliance/overview concatenates target into action ('MEDICATION_RECONCILIATION → UH2026171') — fine for display, but if a future audit-query API filters by action equality, the raw action value is correctly stored as 'MEDICATION_RECONCILIATION' in db.audit_log.",
+    "Toast on success shows '· gpt-5.2' which is great for distinguishing the LLM vs fallback path visually."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration22_medrecon.py (new — 12 tests, all passing)"
+  ],
+  "success_rate": {"backend": "100% (12/12)", "frontend": "100% (open-btn conditional, dialog opens, LLM call succeeds with model=gpt-5.2, summary+sections+badges render, re-run keeps dialog open)"},
+  "test_credentials": "Used: superadmin/SuperAdmin@123, admin/Admin@123, doctor/Doctor@123, pharmacist/Pharma@123, insurance/Insurance@123, nurse/Nurse@123, labtech/Lab@123 — all from /app/memory/test_credentials.md.",
+  "seed_data_creation": "Backend test created one TEST_NoopRecon patient (h-meridian-bgl) in the noop test (no Rx, no external) — safe to leave. test_revoked_consent_drops_external_count REVOKED one of the two original inbound consents for patient UH2026171, leaving the second consent active; subsequent frontend Pull from ABDM added a third consent with 7 records. Multiple medication_reconciliations rows now persisted for UH2026171 (visible via /api/patients/{pid}/medication-reconciliation/history).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All 13 backend assertions + 5 frontend assertions from the request are satisfied. Reusable regression: /app/backend/tests/test_iteration22_medrecon.py (12 tests, 45s total — module fixture caches the doctor recon LLM call). Patient UH2026171 (id 1437a100-9070-496b-9661-20290f647152, h-meridian-bgl) now has 3 inbound consents (1 revoked, 2 active = ~11 external Prescription records mixed with DiagnosticReports) + 2 current Rx (Metformin, Atorvastatin) + multiple persisted MR-* rows in history. Frontend fast path: doctor login → /patients/{pid} → External · ABDM tab → Reconcile Meds → Run Reconciliation. LLM latency ~5-15s.",
+  "rca of the issue": "No bugs found. One minor cosmetic finding: module docstring in /app/backend/routers/medrecon.py still references 'Claude Sonnet 4.5' but actual code uses gpt-5.2 per the spec. Suggest updating the docstring for code clarity."
+}

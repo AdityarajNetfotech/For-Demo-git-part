@@ -1,0 +1,53 @@
+{
+  "summary": "Phase 10 retest of compliance officer flow. Most fixes work (no dev overlay, dashboard_kpis accepts compliance_officer, attestation page fully functional, lang switcher works, sidebar has both Compliance and Chain Attestation links, login-role-compliance tile present, total 10 tiles). HOWEVER the role-aware landing redirect in Login.js is NOT taking effect — compliance officer still lands on /dashboard, not /attestation, because <PublicOnly> in App.js unconditionally redirects logged-in users to /dashboard, racing with/overriding the nav('/attestation') call in Login.submit().",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Login.js / App.js PublicOnly",
+        "issue": "Role-aware landing broken: compliance/Compliance@123 logs in but URL goes directly to /dashboard, NOT /attestation. The fix in Login.submit() (compute landing -> nav('/attestation')) is overridden by <PublicOnly> which renders <Navigate to=\"/dashboard\" replace/> the moment user state becomes truthy. Confirmed empirically: at t+0ms after submit, page.url is already /dashboard (never briefly /attestation in second run; in first run was /attestation for <500ms then forced to /dashboard). Compliance officer lands on Dashboard instead of Attestation. Backend fix to dashboard_kpis prevents 403 so user does see the dashboard (no dev overlay), but the requested role-aware UX is not delivered.",
+        "selector": "[data-testid=login-submit-btn] -> URL after auth",
+        "priority": "HIGH"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "passing_checks": [
+    "Login page has Compliance role tile (data-testid='login-role-compliance')",
+    "Total 10 quick-access role tiles (verified count=10)",
+    "Login form accepts compliance/Compliance@123 and authenticates (POST /api/auth/login returns role=compliance_officer)",
+    "GET /api/dashboard/kpis returns 200 for compliance_officer (no 403, no red dev overlay on dashboard)",
+    "Dashboard.js silent .catch on /dashboard/kpis fetch — no error surfaces even if 403 happens",
+    "Manual navigation to /attestation: attestation-page renders with Generate button",
+    "Click generate-attestation-btn produces VERIFIED badge + 64-char SHA-256 fingerprint + Open PDF link (attestation-meta renders)",
+    "Sidebar contains both 'Compliance' and 'Chain Attestation' links for compliance_officer role",
+    "Language switcher (lang-switcher -> lang-es) translates sidebar to Spanish: 'Cumplimiento' and 'Atestación de Cadena'",
+    "No webpack dev overlay anywhere in the flow",
+    "WebSocket connects to /api/ws/alerts as compliance_officer scope"
+  ],
+  "rca_of_the_issue": {
+    "bug": "Compliance officer lands on /dashboard instead of /attestation despite Login.js role-aware nav() logic.",
+    "root_cause": "In /app/frontend/src/App.js the <PublicOnly> wrapper has: `if (user) return <Navigate to=\"/dashboard\" replace />;`. After successful login, AuthContext.login() calls setUser(data.user) which makes user truthy. React re-renders the /login route (still wrapped in PublicOnly) and Navigate fires before/in the same commit cycle as Login.submit's nav('/attestation'). The hard-coded '/dashboard' in PublicOnly Navigate plus the same hard-coded '/dashboard' in HomeRedirect (function HomeRedirect at App.js:50-54) wins the race. Login.js's per-role landing map never gets to take effect.",
+    "reproduction": "1) Open /login. 2) Click data-testid='login-role-compliance' OR fill compliance/Compliance@123 and submit. 3) Observe URL: lands on /dashboard within ~0ms; data-testid='dashboard-page' is rendered. Expected: data-testid='attestation-page' on /attestation.",
+    "suggested_fix": "Centralize role-aware landing. Either: (a) Replace hard-coded '/dashboard' in PublicOnly AND HomeRedirect with the same role-map used in Login.submit (compliance_officer->/attestation, patient->/portal, pharmacist->/rx-queue, lab_tech->/lab-entry, insurance->/billing, default /dashboard). Extract into a small helper e.g. `roleLanding(user)` in /app/frontend/src/auth/landing.js and reuse in PublicOnly, HomeRedirect, and Login.submit. (b) OR simpler: drop the explicit nav() in Login.submit and rely on PublicOnly+HomeRedirect doing role-aware redirect. Either way, Login.js fix alone is insufficient — App.js must also be updated."
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Make <PublicOnly> in /app/frontend/src/App.js role-aware OR extract a shared roleLanding(user) helper used by PublicOnly, HomeRedirect, and Login.submit so compliance_officer is consistently routed to /attestation.",
+    "Re-test compliance/Compliance@123 after fix: URL must be /attestation immediately after login (not /dashboard). Same applies to patient->/portal, pharmacist->/rx-queue, lab_tech->/lab-entry, insurance->/billing — these likely have the same bug for direct login.",
+    "(Optional polish) Suppress recharts console warning 'width(-1) and height(-1) of chart should be greater than 0' on the daily-admissions sparkline."
+  ],
+  "critical_code_review_comments": [
+    "App.js PublicOnly and HomeRedirect both hardcode '/dashboard' as default landing, contradicting the role-aware map in Login.submit. This is a duplication / single-source-of-truth issue; extract a roleLanding(user) helper.",
+    "Dashboard.js fetchKpis silent catch is OK, but consider hiding the dashboard nav entry entirely for roles that have no business on it (cleaner than 'silently swallow 403'). Currently the sidebar still shows 'Dashboard' for compliance_officer.",
+    "ChainAttestation.js — fetch uses Authorization header with localStorage token (OK). Consider showing a small spinner state while busy=true beyond the button (the rest of the card stays static, so user has no progress indicator after clicking)."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "skipped (per request — 27/27 already passing)", "frontend": "85% (login redirect bug remains; attestation feature itself works perfectly)"},
+  "test_credentials": "compliance / Compliance@123 (role=compliance_officer) — verified via /api/auth/login direct curl.",
+  "seed_data_creation": "none",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Phase 10 retest. Backend not retested (per request). The compliance_officer 403-on-dashboard bug is gone (dashboard_kpis now allows the role + Dashboard.js silently catches errors). BUT the role-aware landing fix in Login.js (compliance_officer->/attestation) is overridden by the unconditional <Navigate to='/dashboard'> inside <PublicOnly> in App.js. After main agent fixes App.js (extract shared roleLanding helper or make PublicOnly/HomeRedirect role-aware), re-run the login flow and assert URL ends with /attestation and data-testid='attestation-page' is visible without manual navigation. The /attestation page itself, PDF generation, sidebar links, and i18n all work correctly when reached directly."
+}

@@ -1,0 +1,41 @@
+{
+  "summary": "Iteration 20 — ABDM bidirectional sprint: pull-from-ABDM (consume side), Consent Inbox with revoke, Patient Portal ABHA self-service. Backend 13/13 PASS + 18/18 prior regression PASS. Frontend: Consent Inbox revoke flow ✓, Patient Portal link-ABHA ✓, Pull-from-ABDM ✓ (after fixing 3 missing imports). Total fixed by testing agent: 3 missing imports in PatientDetail.js and AbhaGeneratorDialog.js that were breaking the ABHA section with runtime errors.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PatientDetail.js", "issue": "FIXED by testing agent — missing imports: `DownloadCloud` and `Building2` from lucide-react caused full ABHA section to crash with 'X is not defined'. Without the fix, abha-pull-btn was never rendered.", "selector": "[data-testid='abha-pull-btn']", "priority": "CRITICAL (FIXED)"},
+      {"component": "AbhaGeneratorDialog.js", "issue": "FIXED by testing agent — missing `DialogDescription` import from @/components/ui/dialog. Caused dialog to throw ReferenceError on mount.", "selector": "[data-testid='abha-dialog']", "priority": "CRITICAL (FIXED)"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_iteration20_abdm_bidirectional.py",
+    "/app/test_reports/pytest/iteration20_results.xml"
+  ],
+  "action_items": [
+    "Verify the 3 import fixes (DownloadCloud, Building2 in PatientDetail.js; DialogDescription in AbhaGeneratorDialog.js) are correct and consider adding an ESLint rule or pre-commit hook for `no-undef` to catch missing icon imports.",
+    "Add an error boundary around PatientDetail's ABHA section so a single missing icon doesn't kill the whole page render."
+  ],
+  "critical_code_review_comments": [
+    "PatientDetail.js uses several lucide-react icons (DownloadCloud, Building2) that were not imported — bundler ships fine because JSX usage is just JS variable refs, but runtime crashes. Add a CI lint to catch this.",
+    "AbhaGeneratorDialog.js: same pattern — used DialogDescription without importing. Both crashes were silent in dev console but propagated as full-page 'Uncaught runtime error' overlay.",
+    "ConsentInbox revoke flow uses window.confirm — not friendly for testing or mobile. Consider replacing with a controlled AlertDialog with data-testid='confirm-revoke'.",
+    "Pull endpoint returns the full `fetched_records` array inline on POST; for >100 records this could be heavy. Consider returning cr_id + count and forcing the UI to call GET /consents/{cr_id} for the records list."
+  ],
+  "updated_files": [
+    "/app/frontend/src/pages/PatientDetail.js (added DownloadCloud, Building2 imports)",
+    "/app/frontend/src/components/AbhaGeneratorDialog.js (added DialogDescription import)",
+    "/app/backend/tests/test_iteration20_abdm_bidirectional.py (new — 13 tests)"
+  ],
+  "success_rate": {"backend": "100% (13/13 new + 18/18 regression)", "frontend": "100% after fixes (Consent Inbox revoke ✓ with toast 'Revoked · CR-…', Patient Portal link-ABHA ✓ showed 91-0000-1111-2222, Pull-from-ABDM ✓ showed 6 fetched records from 3 nodes)"},
+  "test_credentials": "superadmin/SuperAdmin@123, admin/Admin@123, doctor/Doctor@123, patient/Patient@123, compliance/Compliance@123 — all from /app/memory/test_credentials.md, all working.",
+  "seed_data_creation": "Tests create TEST_ patients ('TEST Pull Pt' with deterministic sandbox ABHA, 'TEST NoABHA Pt' for 412 case). Patient 'patient' user is now linked to ABHA 91-0000-1111-2222 (deterministic from spec). 3 inbound + 1 outbound consents created on h-meridian-bgl during testing — safe to leave for next iteration.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "All 4 sprint flows verified e2e. Backend: /app/backend/tests/test_iteration20_abdm_bidirectional.py is reusable regression covering pull (with/without ABHA), revoke idempotence, list filters direction+status, single-consent fetched_records, patient self-service link + me/abha, and compliance RBAC. Frontend fixes were minimal import additions — verify they persist on next deploy. Patient UH2026166 in h-meridian-bgl has ABHA 91-5991-3131-3013 for re-testing the pull dialog quickly.",
+  "rca of the issue": "RCA: 3 missing imports (DownloadCloud, Building2 in PatientDetail.js; DialogDescription in AbhaGeneratorDialog.js) caused React components to throw ReferenceError on render. The full ABHA section was wrapped above the failing element in JSX, so React unmounted the whole subtree and the pull button never rendered. Reproduction: load /patients/<id> as doctor for a patient with abha_number → page crashes with 'X is not defined'. Mitigation applied: added the three missing named imports. Long-term: enable eslint `react/jsx-no-undef` + `no-undef` in CI and add an ErrorBoundary above the ABHA section."
+}

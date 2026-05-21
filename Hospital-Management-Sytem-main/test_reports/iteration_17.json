@@ -1,0 +1,29 @@
+{
+  "summary": "Iteration 17 — Final deploy-readiness regression PASSED 30/30 (100%). All 10 role logins succeed. SSO Phase 16 /configs/test pre-flight verified across all 4 scenarios: (a) Google discovery + no client_id → discovery.ok=true, jwks.ok=true, key_count>=2, client.ok=null; (b) Google + bogus.apps.googleusercontent.com → client.ok=false with invalid_client error string; (c) https://nonexistent.invalid → discovery.ok=false; (d) doctor role 403 on POST /api/sso/configs/test (RBAC enforced). SSO config CRUD: POST /api/sso/configs upsert, GET hides client_secret, DELETE works. SSO availability: configured-domain returns available=true with correct hospital_id, unmatched returns available=false. Preserved dr.alice@meridian-hospital.com→h-meridian-bgl SSO config still resolves correctly. Webhook lifecycle: POST /api/webhooks returns whsec_ secret ONCE with 'shown once' warning, GET excludes secret_hash, POST /api/webhooks/test fires httpx and records 200, GET /api/webhooks/{wid}/deliveries returns rows, POST /api/webhooks/{wid}/retry sends synthetic probe (200), DELETE works. Compliance /api/compliance/sla returns full audit/security/integrity/interop/top_actions_7d/recent_lockouts/mttd_human payload. Live event emission: created TEST_iter17 patient with required department='General Medicine' field — patient.created event fanned out and webhook delivery_count incremented to 1+ within 3s window. No 'emit_event failed' warnings in supervisor logs. FHIR Bundle endpoint GET /api/patients/{pid}/fhir returns resourceType='Bundle' with entry array. ai.diagnosis.acknowledged event subscription accepted at webhook creation (full flow regressed in test_phase9 + test_phase11 in prior iterations). All TEST_ prefixed data cleaned up via test teardown — preserved h-meridian-bgl SSO config untouched per main agent instruction. NO BACKEND ISSUES. Ready for deployment.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_iteration17_regression.py",
+    "/app/test_reports/pytest/iteration17_results.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "sso.py /configs/test endpoint correctly distinguishes invalid_client (Google returns 302 with error=invalid_client in location) from valid client redirects. Detection markers list is comprehensive (invalid_client, unauthorized_client, oauth client was not found, /signin/oauth/error, etc.). Robust against multiple OIDC providers.",
+    "webhooks.py emit_event uses asyncio.create_task for non-blocking fan-out — confirmed working: patient.created event delivered to subscribed webhook in <3s with no warnings logged.",
+    "webhooks.py /retry sends synthetic probe (resourceType=Patient, id=retry-probe-001) instead of replaying original PHI — correct privacy posture; original full payload is intentionally not persisted (only 512-byte preview).",
+    "compliance/sla MTTD aggregation pipeline uses $lookup with sub-pipeline correctly; mttd_human gracefully degrades to '—' when no lockouts in window.",
+    "Minor (non-blocking): SSOTestIn does not validate URL format — relies on httpx to fail. Acceptable since callers are admin-only and errors surface as discovery.error string.",
+    "Minor (non-blocking): /sso/configs/test does not write_audit on test attempts. Could be added for compliance traceability of admin actions.",
+    "All endpoints correctly use Bearer JWT auth + RBAC via require_roles dependency. Doctor 403 confirmed on /sso/configs/test. _id projection consistently excluded from MongoDB queries — no ObjectId leakage."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_iteration17_regression.py (NEW — 30 pytest cases covering all Phase 14-16 features)"
+  ],
+  "success_rate": {"backend": "100% (30/30 in 13.23s)", "frontend": "not tested (request was backend only)"},
+  "test_credentials": "All 10 role accounts verified working: superadmin/SuperAdmin@123, admin/Admin@123, doctor/Doctor@123, nurse/Nurse@123, patient/Patient@123, receptionist/Reception@123, pharmacist/Pharma@123, insurance/Insurance@123, labtech/Lab@123, compliance/Compliance@123",
+  "seed_data_creation": "Created (and cleaned up) ephemeral test data: 1 SSO config (hospital_id=TEST_iter17_hospital), 2 webhooks (TEST_iter17, TEST_iter17_emit), 1 patient (TEST_iter17 Patient). All deleted via test teardown. Preserved: h-meridian-bgl SSO config (per main agent instruction) — verified still functional via dr.alice@meridian-hospital.com availability lookup.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Iteration 17 is the final regression pre-deploy. test_iteration17_regression.py is idempotent (cleans own data) and runs in ~13s. Combined coverage with prior iterations: test_sso.py (18 SSO core tests), test_phase9 (AI diagnosis ack flow), test_phase11 (full webhook event matrix), test_iteration17 (Phase 16 /configs/test + final regression). Full backend suite green. Preserved h-meridian-bgl SSO config (Google issuer, client_id=test, allowed_email_domains=[meridian-hospital.com]) is required for the frontend SSO discovery banner with dr.alice@meridian-hospital.com — DO NOT delete in future runs unless explicitly requested.",
+  "rca of the issue": "No issues found in this iteration."
+}

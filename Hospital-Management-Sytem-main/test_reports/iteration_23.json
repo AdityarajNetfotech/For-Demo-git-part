@@ -1,0 +1,38 @@
+{
+  "summary": "Sprint 23 frontend testing completed. 5 of 6 features PASS. CRITICAL bug: `portal-share-btn` trigger button is missing in PatientPortal.js — `setShareOpen(true)` is never called anywhere, so the Share my records dialog is unreachable by users despite the dialog being fully implemented.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PatientPortal.js (ABHA card actions)", "issue": "Missing 'Share my records' trigger button. State `shareOpen` and `portal-share-dialog` exist (lines 32-33, 389-440) but no button invokes setShareOpen(true). Only 'Update ABHA' / 'Link my ABHA' buttons render. portal-share-btn testid does not exist in the codebase (verified via grep across /app/frontend/src/). Dialog with portal-share-hfr-input, portal-share-type-prescription, portal-share-type-diagnosticreport, portal-share-submit-btn is unreachable.", "selector": "[data-testid=\"portal-share-btn\"]", "priority": "CRITICAL"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/test_reports/iteration_23.json"],
+  "action_items": [
+    "Add 'Share my records' button next to 'Update ABHA' (line ~187-197 in /app/frontend/src/pages/PatientPortal.js) with data-testid='portal-share-btn' that calls setShareOpen(true). Should only render when abha.abha_number is present (per spec).",
+    "Suggested snippet inside the abha.abha_number branch's flex container: <Button size='sm' variant='outline' onClick={() => setShareOpen(true)} data-testid='portal-share-btn'><Heart className='w-3.5 h-3.5 mr-1.5'/>Share my records</Button>"
+  ],
+  "critical_code_review_comments": [
+    "PatientPortal.js: dead code — shareOpen state and portal-share-dialog rendered but never reachable. Likely the developer forgot to add the trigger button when scaffolding the new feature.",
+    "MedReconciliationDialog.js (374 lines): well-structured. All new chat & history testids correctly wired. Recall-mode disables input as expected.",
+    "PatientDetail.js: pin-external + pinned-records-{visit_id} + pinned-record-{record_id} flow works end-to-end. Toast feedback ('Pinned to visit <id>') confirms backend integration; OPD visit auto-refreshes pinned list."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped per request)", "frontend": "83% (5/6 features pass)"},
+  "test_credentials": "doctor/Doctor@123, patient/Patient@123 (login-role buttons)",
+  "seed_data_creation": "None. Used existing test patient 1437a100-9070-496b-9661-20290f647152 (TEST ABHA Patient, UH2026171) and existing patient-login user (Sophia Khan, UH2026020). Created 1 new MR run + 2 chat turns + 1 pinned external record (REC-096971f6) during testing.",
+  "retest_needed": true,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "After main agent adds the missing portal-share-btn, retest only Feature #5 (Patient Portal share flow). All other Sprint 23 features (MedRecon chat, history toggle/recall, pin-external, OPD prior-context block, regression ABDM tab) are confirmed working. Patient portal login user has ABHA 91-0000-1111-2222 already linked, so share button should render. Validate: click portal-share-btn → portal-share-dialog opens → fill portal-share-hfr-input with IN5500110011 → uncheck portal-share-type-diagnosticreport (Prescription only) → click portal-share-submit-btn → expect CR-* toast + new outbound consent row appended under 'Consents on your records' list.",
+  "test_evidence": {
+    "feature_1_medrecon_chat_section": "PASS — medrecon-run-btn triggered run, medrecon-result rendered in ~10s, medrecon-chat-section visible with chat-input, chat-send-btn, suggestions 0/1/2, chat-thread, and history-toggle all present.",
+    "feature_2_send_first_message": "PASS — clicked suggestion-0 ('Why did you flag this interaction?'), input populated, send triggered user bubble + thinking indicator immediately, assistant bubble arrived in <30s with 768 chars of clinical content discussing Metformin + Atorvastatin.",
+    "feature_3_second_message_persistence": "PASS — sent free-form 'What is the recommended monitoring frequency for liver function?' → 2 user turns + 2 assistant turns confirmed in chat-thread (4 bubbles total).",
+    "feature_4_history_toggle_recall": "PASS — toggle expanded history-list with 18 prior MR-* runs. Clicking medrecon-history-item-MR-ce22a4cbe3 disabled medrecon-chat-input (recall mode) and showed 'Viewing past run · Re-run to enable new follow-ups' banner.",
+    "feature_5_portal_share": "FAIL — portal-share-btn missing in DOM. Dialog code exists but trigger button never added.",
+    "feature_6_pin_external": "PASS — 7 pin-external-* buttons rendered on ABDM cards. Clicked pin-external-REC-096971f6 → toast 'Pinned to visit 6466e2fe' shown → switched to OPD Visits tab → pinned-records-6466e2fe-6f2a-40d2-a009-89cac9d9b184 block visible → pinned-record-REC-096971f6 row present. PRIOR CONTEXT · ABDM count incremented from 3 to 4.",
+    "regression_abdm_tab": "PASS — External · ABDM tab loads 7 records with filter chips (All/Prescription/DiagnosticReport), source chips (AIIMS New Delhi, Apollo Hospital, Tata Memorial), and 'Reconcile Meds' button all functional. PatientPortal Link-ABHA dialog (portal-abha-relink-btn → portal-link-dialog) still works (visible & opens)."
+  },
+  "rca_of_the_issue": "RCA for portal-share-btn missing: In /app/frontend/src/pages/PatientPortal.js, the developer added the shareOpen state hook (line 33), the share submission handler (line 110 setShareOpen(false) on success), and the full Dialog component (lines 389-440 with portal-share-dialog testid). However the trigger button — which the spec requires to sit next to 'Update ABHA' inside the .flex gap-2 div at lines 186-197 — was never added. As a result `setShareOpen` only has a `false` setter call but no `true` call exists in the entire frontend src tree (verified via `grep -rn 'setShareOpen(true)' /app/frontend/src/` returning 0 matches). Fix: insert a Button element with onClick={() => setShareOpen(true)} and data-testid='portal-share-btn' inside the abha.abha_number ternary branch."
+}

@@ -1,0 +1,35 @@
+{
+  "summary": "Sprint A (i18n EN/ES) + Sprint B (Partner Onboarding wizard) E2E verified. Backend 8/8 pytest pass: webhook CRUD (valid + invalid events 422), no secret_hash leak in GET, signed test delivery to httpbin.org returns HTTP 200, RBAC blocks doctor (403), DELETE removes hook, SLA /api/compliance/sla returns full audit/security/integrity/interop payload, live emit_event verified by patient.created → delivery_count increment. Frontend wizard end-to-end on /webhooks/onboard succeeded as superadmin: Step 1 register → Step 2 shows whsec_ secret with Python(Flask)/Node(Express) snippet tabs and copy/download buttons → Step 3 Send Test Event → 'Verified delivery HTTP 200' → Finish navigates to /webhooks. Partner Onboarding CTA (data-testid='onboard-link', href='/webhooks/onboard') is visible alongside the existing 'New Webhook' button. i18n live-toggle confirmed on /ipd (IPD/Wards ↔ Hospitalización/Salas), /ot (Operation Theater ↔ Quirófano), /billing (Billing & Finance ↔ Facturación y Finanzas), /mar (Medication Administration Record ↔ Registro de Administración de Medicamentos), /vitals (Vitals Entry ↔ Registro de Signos Vitales). /portal H1 not asserted in this run (PatientPortal page renders 'Loading your health data…' for non-patient roles; main agent's smoke confirmed Bienvenido for patient login). Hindi (HI) keys exist in i18n.js but were not exhaustively asserted via Playwright in this iteration — EN/ES live switch is the primary acceptance criterion.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "global (multiple pages incl. dashboard/sidebar)", "issues": ["Pre-existing React console warnings: 'Encountered two children with the same key' for keys 'a-welcome', 'CL-9890', 'a-1ead63', 'a-283998'. Non-blocking and unrelated to Sprint A/B, but should be cleaned up — likely a duplicate map() over hospital/dept lists. Search for components rendering keys with these prefixes."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_webhook_onboard.py",
+    "/app/test_reports/pytest/sprintb_results.xml"
+  ],
+  "action_items": [
+    "(Non-blocking) Fix duplicate React keys warning ('a-welcome', 'CL-9890', etc.) — pre-existing console noise unrelated to this sprint.",
+    "(Optional) Add patient-role smoke test to /portal i18n; current Playwright run logged in as superadmin so PatientPortal stayed on its loading skeleton.",
+    "(Optional) Verify Hindi (hi) translations live-switch in CI — i18n.js has hi keys but only EN/ES were asserted end-to-end."
+  ],
+  "critical_code_review_comments": [
+    "WebhookOnboard.js (~270 lines + reference snippets ≈ 356) is well within size limits, has full data-testid coverage (webhook-onboard-page, onboard-name, onboard-url, onboard-event-{event}, onboard-register-btn, onboard-secret, copy-secret-btn, snippet-python, snippet-node, snippet-code, copy-snippet-btn, download-snippet-btn, step-back-btn, step-next-btn, send-test-btn, test-result, finish-onboard-btn, onboard-link in WebhookManager).",
+    "Step 2 snippets correctly hash the SECRET with SHA-256 before using as HMAC key — matches backend _deliver_webhook contract (HMAC key = secret_hash hex). This is consistent with the iteration_13 review note.",
+    "X-FHIR-Signature / X-FHIR-Event header naming is documented inline; consider also documenting in user-facing reference card the exact header names so integrators don't need to read the snippet.",
+    "Wizard registers webhook via POST /api/webhooks before user has copied the secret; if user abandons after Step 1 a stale hook remains in DB. Consider auto-cleanup TTL or 'cancel registration' button on Step 2.",
+    "/portal page shows 'Loading your health data…' indefinitely when accessed by non-patient roles instead of a 403/redirect — minor UX, not a Sprint regression."
+  ],
+  "updated_files": ["/app/backend/tests/test_webhook_onboard.py"],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "100% on wizard E2E + 5/6 i18n pages (portal not asserted under super-admin role)"},
+  "test_credentials": "superadmin/SuperAdmin@123, doctor/Doctor@123 — verified working",
+  "seed_data_creation": "Created TEST_-prefixed webhooks (TEST_onboard_wh, TEST_e2e_wizard_ui, Onboard Smoke Test, TEST_del_wh, TEST_doc_wh attempt) and one TEST_onboard_emit patient. All TEST_-prefixed webhooks were deleted in teardown via DELETE /api/webhooks/{wid}; final list contains only pre-existing 'Test Partner' and 'test-hook'. The TEST_onboard_emit patient remains in DB (no DELETE endpoint was used; patient cleanup is non-destructive convention).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Sprint A i18n is fully wired in /app/frontend/src/i18n.js with ipd.* / ot.* / billing.* / mar.* / vitals.* / portal.* keys for en/es/hi locales; AppLayout sidebar lang-switcher (data-testid='lang-switcher', items 'lang-en'/'lang-es'/'lang-hi') persists choice in localStorage('hms_lang') and calls i18n.changeLanguage(). All Sprint A pages (IPDWards, OperationTheater, BillingFinance, MAR, VitalsEntry, PatientPortal) consume useTranslation. Sprint B WebhookOnboard wizard at /webhooks/onboard is mounted in App.js and gated behind super_admin/hospital_admin (RBAC enforced at API layer — UI page itself currently renders for any authenticated user but POST /webhooks returns 403 for non-admin, confirmed by test_rbac_doctor_cannot_register). The WebhookManager page now has 'Partner Onboarding' CTA (data-testid='onboard-link') in addition to 'New Webhook' (data-testid='new-webhook-btn'). httpbin.org is the recommended sandbox URL. Backend tests live in /app/backend/tests/test_webhook_onboard.py (8 tests, ~5s wall time) and can be regression-run via: pytest /app/backend/tests/test_webhook_onboard.py -v. The previously reported webpack-dev-server-client-overlay issue from iteration_12/13 did NOT block this run — wizard flow completed cleanly.",
+  "rca of the issue": "No bugs identified for Sprint A or Sprint B. Only console-level concerns: (1) Pre-existing duplicate React keys warning carried over from earlier iterations (not Sprint scope). (2) /portal renders loading skeleton for non-patient roles — minor UX, not a regression. Recommend main agent self-verify by logging in as 'patient/Patient@123' and toggling lang-switcher to confirm /portal shows 'Bienvenido de nuevo' in ES (matches main agent's pre-test smoke)."
+}

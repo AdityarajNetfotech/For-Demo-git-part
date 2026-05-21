@@ -1,0 +1,50 @@
+{
+  "summary": "Phase 5 testing — patient self-data scoping, appointment indexing, and lab reports feed for patient portal — all 23 dedicated backend tests PASS. Verified: login returns linked_patient_id, /api/me/patient returns linked record, /api/patients (patient role) returns ONLY linked patient (1 row, not 12), /api/patients/{other} and /timeline both 403 for cross-patient access, /api/appointments filtered by patient_id for patient role, /api/me/lab-reports returns Dispatched/Verified rows with attachments[] array, end-to-end dispatch flow works (lab_tech enter+verify+dispatch → patient sees report immediately with impression text), slot-conflict 409 still works. MongoDB indexes verified directly via index_information(): appointments has (doctor_username,start_time)+hospital_id+patient_id; vitals has (patient_id,ts desc); patients has hospital_id; lab_results has hospital_id; lab_attachments has order_id. Frontend Patient Portal at /portal renders correctly: header shows linked UHID UH2026020, Reports tab shows actual lab report card with data-testid='report-LAB-8004', Dispatched badge, Impression 'Normal', and 6 attachment buttons (data-testid='report-file-{id}'). /patients (patient role) shows only own record. Phase 4 regression: 44/47 pass; 3 phase-4 appointment tests fail due to non-idempotent test data (slot at days=1+hours=1 already occupied from prior runs) — pre-existing test design issue, NOT a Phase 5 regression (slot conflict logic itself is verified working in phase 5 suite).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/dashboard/kpis (patient role)", "issue": "Patient role can read hospital-wide KPIs (Total Patients=51, Bed Occupancy, Revenue, Alerts). Patient is shown the operations dashboard at /dashboard after login. Likely should be gated to admin/super_admin or replaced with patient-specific KPIs. Pre-existing, out of Phase 5 scope but worth noting."},
+      {"endpoint": "GET /api/me/lab-reports", "issue": "Returns rows with status in ['Dispatched','Verified']. Spec mentions both, but if intent is 'only what is officially dispatched to patient', consider restricting to 'Dispatched' only. Current behaviour matches the explicit spec phrasing — confirming intent."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "PatientDetail page (/patients/{pid})", "issue": "When patient role navigates to another patient's detail URL, the page hangs on 'Loading patient…' indefinitely (timeline API returns 403). Spec asked for 'Patient not found' or similar empty state. AxiosError surfaces in console but no user-facing message.", "selector": "/patients/{otherId} route", "priority": "LOW"},
+      {"component": "PatientPortal header", "issue": "Header shows {user.name} ('Michael Brown') while linked patient record is Sophia Khan/UH2026020. UHID is correct but the displayed name is the user-account name, not the linked patient's name. Minor identity mismatch — display p.name or p.full_name alongside/instead of user.name to match spec.", "selector": "[data-testid='patient-portal-page'] h1", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_phase5_features.py",
+    "/app/test_reports/pytest/phase5_results.xml",
+    "/app/backend/tests/test_phase4_features.py"
+  ],
+  "action_items": [
+    "(LOW) /patients/{pid} detail page should render a 'Patient not found' or 'Access denied' empty state when timeline API returns 403, instead of stuck 'Loading patient…'.",
+    "(LOW) PatientPortal header could display the linked patient's name (p.name) rather than user.name, since user.name and the linked record may diverge.",
+    "(LOW, pre-existing) Patient role currently lands on /dashboard which exposes hospital operational KPIs; consider redirecting patient role to /portal as default route OR scoping /api/dashboard/kpis.",
+    "(LOW, pre-existing) Phase 4 test_create_appointment is non-idempotent — slot (days=1, hours=1) already booked. Either randomize the test slot or DELETE it in a teardown fixture. Not a Phase 5 regression."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 1771 lines — main agent has explicitly deferred refactor. Recommend splitting before next major phase.",
+    "/me/lab-reports embeds full attachments[] array per row (up to 20 attachments × N rows) — could become heavy. Consider returning only attachment_count by default and a separate /me/lab-reports/{order_id}/attachments call.",
+    "PatientPortal.js: fires 4 sequential GETs (/me/patient → timeline + appts + consent + lab-reports). The first await blocks the rest; could run all 4 in Promise.all once pid is known. Currently it does — actually code looks fine.",
+    "Frontend uses localStorage token in attachment URL query string (downloadAtt builds `?auth=${token}`). Token in URL is logged in server access logs and browser history — security smell. Prefer signed short-lived URLs or server-side cookie auth on this endpoint.",
+    "lab_results.find({status: {$in: ['Dispatched','Verified']}}) is not indexed on status — fine for current data volume but add (patient_uhid, status) compound index if patient feed grows.",
+    "Pre-existing: dashboard/kpis exposes hospital-wide totals to any authenticated user including patient role — likely a leak."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_phase5_features.py"
+  ],
+  "success_rate": {
+    "backend": "100% (23/23 phase 5) + 44/47 phase 4 regression (3 pre-existing flaky)",
+    "frontend": "100% on Phase 5 portal + scoping flows"
+  },
+  "test_credentials": "Read from /app/memory/test_credentials.md — patient/Patient@123 confirmed linked to UH2026020 on first startup as expected.",
+  "seed_data_creation": "Phase 5 tests created an appointment for the linked patient (used by patient-filter test) and re-verified+dispatched LAB-8004 for UH2026020. All persistent test data uses real domain values and is acceptable for demo.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Phase 5 is fully functional and verified end-to-end. Canonical regression: /app/backend/tests/test_phase5_features.py (23 tests) + test_phase4_features.py (47 tests, 3 known-flaky on appointments). MongoDB indexes confirmed: appointments(doctor_username,start_time), appointments(hospital_id), appointments(patient_id), vitals(patient_id,ts desc), patients(hospital_id), lab_results(hospital_id), lab_attachments(order_id). The seed 'patient' user is linked to first Meridian patient (Sophia Khan / UH2026020). Frontend Patient Portal data-testids: 'patient-portal-page', 'tab-reports', 'reports-tab', 'report-{order_id}', 'report-file-{att_id}'. After login, patient role lands on /dashboard (not /portal) — sidebar has 'My Health Portal' link to navigate.",
+  "rca of the issue": "No bugs to RCA. Phase 4 appointment-test flakiness RCA: tests use a fixed datetime offset (now+1day+1hour) — once first-ever run books that slot, subsequent runs hit the slot-conflict logic and 409. Fix: switch to a randomized hour offset or add a teardown that deletes the created appointment."
+}
